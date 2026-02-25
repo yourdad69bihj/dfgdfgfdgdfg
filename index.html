@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Daddy's Omegle | Live Chat</title>
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; margin: 0; background: #121212; color: white; display: flex; align-items: center; justify-content: center; height: 100vh; overflow: hidden; }
+        
+        #main-wrapper { 
+            display: none; flex-direction: row; width: 1100px; height: 650px; 
+            background: #3d1f05; border: 2px solid #5a2d0a; border-radius: 15px;
+            overflow: hidden; box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+        }
+
+        /* Video Section */
+        #video-side { flex: 1.5; background: #000; margin: 15px; border-radius: 10px; position: relative; display: flex; flex-direction: column; gap: 10px; padding: 10px; align-items: center; overflow-y: auto; }
+        .video-box { background: #1a1a1a; border-radius: 8px; position: relative; border: 3px solid #333; overflow: hidden; transition: 0.3s; width: 400px; height: 250px; flex-shrink: 0; }
+        video { width: 100%; height: 100%; object-fit: cover; }
+        .label { position: absolute; top: 10px; left: 10px; background: rgba(0,0,0,0.6); padding: 2px 8px; border-radius: 4px; font-size: 12px; font-weight: bold; }
+        
+        /* Voice Glow */
+        .speaking { border-color: #00FF00 !important; box-shadow: inset 0 0 20px rgba(0, 255, 0, 0.4); }
+
+        /* Sidebar */
+        #sidebar { width: 380px; display: flex; flex-direction: column; padding: 20px; background: #2a1503; }
+        #logo-area { text-align: center; margin-bottom: 20px; }
+        #logo-area h1 { color: #e67e22; font-size: 42px; margin: 0; text-transform: lowercase; }
+        
+        #log { flex: 1; background: #1a1a1a; border-radius: 8px; padding: 15px; overflow-y: auto; margin-bottom: 15px; font-size: 14px; border: 1px solid #3d1f05; }
+        
+        /* Controls */
+        input { padding: 12px; border: 1px solid #5a2d0a; border-radius: 8px; width: 100%; box-sizing: border-box; background: #000; color: white; margin-bottom: 10px; outline: none; }
+        .btn { padding: 15px; border-radius: 10px; border: none; font-weight: bold; cursor: pointer; transition: 0.2s; text-transform: uppercase; margin-top: 5px; width: 100%; }
+        
+        .btn-start { background: #0061bd; color: white; box-shadow: 0 4px 0 #004a8f; }
+        .btn-menu { background: #c0392b; color: white; box-shadow: 0 4px 0 #922b21; display: none; }
+        .btn-skip { background: #e67e22; color: white; box-shadow: 0 4px 0 #b35d10; display: none; }
+
+        /* Login */
+        #auth-screen { position: fixed; inset: 0; background: #000; z-index: 1000; display: flex; align-items: center; justify-content: center; }
+        .auth-card { background: #1e1e1e; padding: 40px; border-radius: 20px; width: 320px; border: 1px solid #333; text-align: center; }
+    </style>
+</head>
+<body>
+
+<div id="auth-screen">
+    <div class="auth-card">
+        <h2 style="color:#e67e22;">Daddy's Omegle</h2>
+        <input type="text" id="username" placeholder="Username">
+        <button class="btn btn-start" onclick="login()">Enter Chat</button>
+    </div>
+</div>
+
+<div id="main-wrapper">
+    <div id="video-side">
+        <div class="video-box" id="stranger-box"><video id="remoteVideo" autoplay playsinline></video><div class="label">STRANGER</div></div>
+        <div class="video-box" id="local-box"><video id="localVideo" autoplay muted playsinline></video><div class="label">YOU</div></div>
+    </div>
+
+    <div id="sidebar">
+        <div id="logo-area"><h1>daddy's</h1></div>
+        <div id="log">Login to meet new people!</div>
+
+        <button class="btn btn-start" id="search-btn" onclick="startSearch()">Start Video Chat</button>
+        <button class="btn btn-menu" id="menu-btn" onclick="stopSearch()">Menu (Go Back)</button>
+        <button class="btn btn-skip" id="skip-btn" onclick="skipPerson()">Skip Stranger</button>
+    </div>
+</div>
+
+<script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+<script>
+    const socket = io('https://your-render-url.onrender.com'); // UPDATE WITH YOUR RENDER URL
+    let myID = "";
+
+    async function login() {
+        const user = document.getElementById('username').value;
+        if(!user) return alert("Enter a name!");
+        document.getElementById('auth-screen').style.display = 'none';
+        document.getElementById('main-wrapper').style.display = 'flex';
+        
+        try {
+            const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+            document.getElementById('localVideo').srcObject = stream;
+            setupGlow(stream, 'local-box');
+        } catch (e) { alert("Camera access required!"); }
+        
+        socket.emit('register', { id: "USR" + Math.floor(Math.random()*999), name: user });
+    }
+
+    function setupGlow(stream, elementId) {
+        const audioCtx = new AudioContext();
+        const source = audioCtx.createMediaStreamSource(stream);
+        const analyser = audioCtx.createAnalyser();
+        analyser.fftSize = 256;
+        source.connect(analyser);
+        const data = new Uint8Array(analyser.frequencyBinCount);
+        function detect() {
+            analyser.getByteFrequencyData(data);
+            let avg = data.reduce((a, b) => a + b) / data.length;
+            const box = document.getElementById(elementId);
+            if (box) {
+                if (avg > 30) box.classList.add('speaking');
+                else box.classList.remove('speaking');
+            }
+            requestAnimationFrame(detect);
+        }
+        detect();
+    }
+
+    function startSearch() {
+        socket.emit('find_match');
+        document.getElementById('search-btn').style.display = 'none';
+        document.getElementById('menu-btn').style.display = 'block';
+        document.getElementById('skip-btn').style.display = 'none';
+        document.getElementById('log').innerHTML = 'Searching for a stranger...';
+    }
+
+    function stopSearch() {
+        socket.emit('stop_search');
+        document.getElementById('search-btn').style.display = 'block';
+        document.getElementById('menu-btn').style.display = 'none';
+        document.getElementById('skip-btn').style.display = 'none';
+        document.getElementById('log').innerHTML = 'Search cancelled.';
+    }
+
+    function skipPerson() {
+        document.getElementById('skip-btn').style.display = 'none';
+        document.getElementById('menu-btn').style.display = 'block';
+        document.getElementById('remoteVideo').srcObject = null;
+        socket.emit('find_match');
+        document.getElementById('log').innerHTML = 'Skipping... finding next match.';
+    }
+
+    socket.on('match_found', () => {
+        document.getElementById('menu-btn').style.display = 'none';
+        document.getElementById('skip-btn').style.display = 'block';
+        document.getElementById('log').innerHTML = '<b style="color:#e67e22;">Stranger Connected!</b>';
+    });
+</script>
+</body>
+</html>
